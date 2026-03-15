@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste de Câmera com Detecção Facial</title>
+    <style>
+        body { 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            font-family: Arial, sans-serif; 
+            background-color: #f0f0f0;
+            margin: 0;
+            padding: 20px;
+        }
+        #video-container { 
+            position: relative; 
+            margin-top: 20px; 
+            border: 5px solid #333;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #000;
+        }
+        /* Sobrepõe o desenho dos quadrados em cima do vídeo */
+        video, canvas { 
+            display: block;
+        }
+        canvas { 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+        }
+        .botoes { 
+            margin-top: 20px; 
+            display: flex;
+            gap: 15px;
+        }
+        button { 
+            padding: 12px 24px; 
+            font-size: 16px; 
+            font-weight: bold;
+            color: white;
+            background-color: #007bff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        button:hover { background-color: #0056b3; }
+        #status { margin-top: 15px; font-weight: bold; color: #555; }
+    </style>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+<body>
+
+    <h1>Câmera de Teste</h1>
+    
+    <div class="botoes">
+        <button id="btn-frontal">Câmera Frontal</button>
+        <button id="btn-traseira">Câmera Traseira</button>
+    </div>
+
+    <div id="status">Carregando inteligência artificial da câmera... Aguarde.</div>
+
+    <div id="video-container">
+        <video id="video" width="640" height="480" autoplay muted playsinline></video>
+        <canvas id="canvas" width="640" height="480"></canvas>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const btnFrontal = document.getElementById('btn-frontal');
+        const btnTraseira = document.getElementById('btn-traseira');
+        const statusText = document.getElementById('status');
+        let streamAtual = null;
+
+        // 1. Carrega os modelos matemáticos que sabem identificar um rosto
+        Promise.all([
+            faceapi.nets.tinyFaceDetector.loadFromUri('https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights')
+        ]).then(() => {
+            statusText.innerText = "Pronto! Selecione a câmera.";
+            iniciarCamera('user'); // Inicia com a câmera frontal por padrão
+        });
+
+        // 2. Função para ligar a câmera (Frontal ou Traseira)
+        async function iniciarCamera(tipo) {
+            // Se já tiver uma câmera ligada, desliga antes de trocar
+            if (streamAtual) {
+                streamAtual.getTracks().forEach(track => track.stop());
+            }
+            
+            // 'user' = Frontal | 'environment' = Traseira
+            const constraints = {
+                video: { facingMode: tipo, width: 640, height: 480 } 
+            };
+            
+            try {
+                streamAtual = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = streamAtual;
+            } catch (err) {
+                statusText.innerText = "Erro ao acessar a câmera. Verifique as permissões.";
+                console.error(err);
+            }
+        }
+
+        // 3. Ações dos botões
+        btnFrontal.addEventListener('click', () => iniciarCamera('user'));
+        btnTraseira.addEventListener('click', () => iniciarCamera('environment'));
+
+        // 4. Quando o vídeo começar a tocar, começa a procurar os rostos
+        video.addEventListener('play', () => {
+            const displaySize = { width: video.width, height: video.height };
+            faceapi.matchDimensions(canvas, displaySize);
+
+            // A cada 100 milissegundos, ele checa onde estão os rostos
+            setInterval(async () => {
+                const detectados = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions());
+                const rostosRedimensionados = faceapi.resizeResults(detectados, displaySize);
+                
+                // Limpa o desenho anterior
+                canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Desenha o quadrado em volta dos rostos novos
+                faceapi.draw.drawDetections(canvas, rostosRedimensionados);
+            }, 100);
+        });
+    </script>
+</body>
+          </html>
+          
